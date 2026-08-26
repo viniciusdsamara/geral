@@ -1,0 +1,12 @@
+{
+  "name": "levantamento-obra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Levantamento de quantitativos de obra a partir dos PDFs do projeto",
+  "scripts": {
+    "dev": "node server.js",
+    "fixture": "node test/fixture.js",
+    "test": "node test/smoke.js"
+  }
+}

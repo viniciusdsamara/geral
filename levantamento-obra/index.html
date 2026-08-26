@@ -1,0 +1,1680 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Levantamento de Obra</title>
+<style>
+/* ============================================================
+   Levantamento de Obra - tema escuro, destaque laranja
+   ============================================================ */
+:root{
+  --bg:#131519;
+  --panel:#1a1d23;
+  --panel2:#22262e;
+  --panel3:#2a2f38;
+  --line:#2f3540;
+  --text:#e9ecf1;
+  --dim:#98a1ae;
+  --accent:#ff7a1a;
+  --accent-soft:rgba(255,122,26,.14);
+  --accent-line:rgba(255,122,26,.45);
+  --guess:rgba(255,122,26,.20);
+  --ok:#4ec98a;
+  --warn:#ffc046;
+  --err:#ff6b6b;
+  --radius:8px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+button{font:inherit; color:inherit; cursor:pointer}
+input,select{font:inherit; color:inherit}
+
+/* ---------- header ---------- */
+#topbar{
+  flex:0 0 auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line);
+}
+#topbar h1{font-size:15px; margin:0; font-weight:600; letter-spacing:.2px; white-space:nowrap}
+#topbar h1 span{color:var(--accent)}
+.spacer{flex:1 1 auto}
+.btn{
+  background:var(--panel2); border:1px solid var(--line); border-radius:var(--radius);
+  padding:6px 10px; white-space:nowrap;
+}
+.btn:hover{background:var(--panel3)}
+.btn:disabled{opacity:.4; cursor:not-allowed}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:#17110a; font-weight:600}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.on{background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent)}
+.btn.sm{padding:3px 7px; font-size:12px}
+.seg{display:flex; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden}
+.seg button{background:var(--panel2); border:0; padding:6px 12px}
+.seg button.on{background:var(--accent); color:#17110a; font-weight:600}
+.pagenav{display:flex; align-items:center; gap:4px; color:var(--dim); font-size:12px}
+.zoombox{display:flex; align-items:center; gap:4px}
+.zoombox input{
+  width:56px; text-align:right; background:var(--panel2); border:1px solid var(--line);
+  border-radius:6px; padding:4px 6px;
+}
+
+/* ---------- barra de pavimentos ---------- */
+#floorsbar{
+  flex:0 0 auto; display:flex; align-items:center; gap:6px; padding:6px 12px;
+  background:var(--panel); border-bottom:1px solid var(--line); overflow-x:auto;
+}
+#floorsbar .empty{color:var(--dim); font-size:12px}
+.floortab{
+  display:flex; align-items:center; gap:6px; padding:5px 8px; border-radius:var(--radius);
+  background:var(--panel2); border:1px solid var(--line); white-space:nowrap; font-size:13px;
+}
+.floortab:hover{background:var(--panel3)}
+.floortab.on{background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent)}
+.floortab .nm{cursor:pointer}
+.floortab .badge{font-size:11px; color:var(--dim)}
+.floortab .x{border:0; background:transparent; color:var(--dim); padding:0 2px; line-height:1}
+.floortab .x:hover{color:var(--err)}
+.floortab input{
+  background:var(--bg); border:1px solid var(--accent-line); border-radius:4px;
+  padding:1px 4px; width:110px;
+}
+
+/* ---------- LAYOUT (a licao mais cara do projeto) ----------
+   O canvas do PDF e gigante e estica o flexbox, empurrando a
+   barra lateral para fora da tela. min-width:0 + overflow:hidden
+   nos conteineres flex e o que impede isso. NAO REMOVER.        */
+#workspace{flex:1; display:flex; min-height:0; min-width:0; overflow:hidden}
+main{flex:1; display:flex; min-height:0; min-width:0; overflow:hidden}
+#stage{flex:1 1 0; min-width:0; position:relative; overflow:auto; background:#0e1013}
+aside{
+  width:320px; flex:0 0 320px; overflow-y:auto; background:var(--panel);
+  border-left:1px solid var(--line); padding:10px; min-width:0;
+}
+@media (max-width:1100px){ aside{width:270px; flex-basis:270px} }
+@media (max-width:820px){ aside{width:220px; flex-basis:220px; padding:8px} }
+
+#canvasWrap{position:relative; display:inline-block; line-height:0}
+#pdfCanvas{display:block; background:#fff}
+#drawCanvas{position:absolute; left:0; top:0; cursor:crosshair}
+#drawCanvas.pan{cursor:grab}
+#drawCanvas.pan.grabbing{cursor:grabbing}
+#drawCanvas.idle{cursor:default}
+#empty{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  text-align:center; color:var(--dim); padding:24px; pointer-events:none;
+}
+#empty b{color:var(--text); display:block; margin-bottom:6px; font-size:16px}
+
+/* ---------- sidebar ---------- */
+.sec{border:1px solid var(--line); border-radius:var(--radius); margin-bottom:10px; background:var(--panel2)}
+.sec>h3{
+  margin:0; padding:7px 9px; font-size:12px; text-transform:uppercase; letter-spacing:.6px;
+  color:var(--dim); border-bottom:1px solid var(--line); font-weight:600;
+}
+.sec>h3 b{color:var(--accent); font-weight:700}
+.sec .body{padding:9px; display:flex; flex-direction:column; gap:7px}
+.row{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
+.row>.grow{flex:1 1 0; min-width:0}
+label.f{display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--dim); flex:1 1 0; min-width:0}
+label.f input, label.f select, .inp{
+  background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:5px 6px;
+  width:100%; min-width:0;
+}
+label.f input:focus,.inp:focus{outline:1px solid var(--accent-line)}
+.hint{font-size:11px; color:var(--dim); line-height:1.4}
+.hint.warn{color:var(--warn)}
+.hint.ok{color:var(--ok)}
+#status{
+  font-size:12px; line-height:1.4; padding:7px 9px; border-radius:var(--radius);
+  background:var(--bg); border:1px solid var(--line); min-height:34px; color:var(--dim);
+}
+#status.ok{color:var(--ok); border-color:rgba(78,201,138,.4)}
+#status.warn{color:var(--warn); border-color:rgba(255,192,70,.4)}
+#status.err{color:var(--err); border-color:rgba(255,107,107,.4)}
+#analiseOut{font-size:12px; color:var(--dim); max-height:190px; overflow:auto; line-height:1.5}
+#analiseOut .k{color:var(--text)}
+.tools{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.tools .btn{text-align:center}
+
+/* ---------- cards de medicao ---------- */
+.card{
+  border:1px solid var(--line); border-radius:var(--radius); padding:7px 8px; margin-bottom:6px;
+  background:var(--panel2); cursor:pointer;
+}
+.card.on{border-color:var(--accent); background:var(--accent-soft)}
+.card .top{display:flex; align-items:center; gap:6px}
+.card .dot{width:9px; height:9px; border-radius:50%; flex:0 0 auto}
+.card .nm{
+  flex:1 1 0; min-width:0; background:transparent; border:1px solid transparent; border-radius:4px;
+  padding:2px 4px; font-weight:600; font-size:13px;
+}
+.card .nm:hover,.card .nm:focus{border-color:var(--line); background:var(--bg)}
+.card .meta{font-size:11px; color:var(--dim); margin-top:3px; display:flex; gap:8px; flex-wrap:wrap}
+.card .meta b{color:var(--text); font-weight:600}
+.card .grid{display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-top:6px}
+.card .icon{border:0; background:transparent; color:var(--dim); padding:0 3px}
+.card .icon:hover{color:var(--accent)}
+.tag{font-size:10px; padding:1px 5px; border-radius:99px; border:1px solid var(--line); color:var(--dim)}
+.tag.annot{border-color:#3b6ea5; color:#7db2e8}
+.tag.area{border-color:#3f8f63; color:#6fd39a}
+.tag.linear{border-color:#8f7a3f; color:#e0c470}
+.tag.count{border-color:#8f3f7a; color:#e07dc4}
+#lista .none{color:var(--dim); font-size:12px; padding:6px 2px}
+.totais{font-size:12px; color:var(--dim)}
+.totais div{display:flex; justify-content:space-between; padding:2px 0}
+.totais b{color:var(--text)}
+
+/* ---------- tabela ---------- */
+#tableview{flex:1; min-width:0; min-height:0; overflow:auto; padding:12px; display:none}
+#tableview.on{display:block}
+.tbar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px}
+.chips{display:flex; gap:5px; flex-wrap:wrap}
+.chip{
+  background:var(--panel2); border:1px solid var(--line); border-radius:99px; padding:4px 11px; font-size:12px;
+}
+.chip.on{background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent)}
+.massa{
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--dim);
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:7px 9px;
+  margin-bottom:10px;
+}
+.massa input{width:64px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:4px 6px; text-align:right}
+.legenda{font-size:11px; color:var(--dim); margin:8px 0 12px; line-height:1.6}
+.legenda .sw{display:inline-block; width:11px; height:11px; background:var(--guess); border:1px solid var(--accent-line); border-radius:3px; vertical-align:-1px; margin-right:4px}
+table.lev{border-collapse:collapse; width:100%; font-size:12.5px; background:var(--panel)}
+table.lev th,table.lev td{border:1px solid var(--line); padding:4px 6px; text-align:right; white-space:nowrap}
+table.lev th{background:var(--panel2); color:var(--dim); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.4px; position:sticky; top:0; z-index:2}
+table.lev td.l,table.lev th.l{text-align:left}
+table.lev tr.floorhead td{background:var(--panel3); color:var(--accent); font-weight:700; text-align:left; letter-spacing:.4px}
+table.lev tr.sub td{background:var(--panel2); font-weight:600}
+table.lev tr.tot td{background:var(--panel3); font-weight:700; color:var(--text)}
+table.lev tr:hover td{background:rgba(255,255,255,.02)}
+table.lev input{
+  width:100%; min-width:52px; background:var(--bg); border:1px solid var(--line); border-radius:5px;
+  padding:3px 5px; text-align:right;
+}
+table.lev input.l{text-align:left; min-width:120px}
+table.lev input:disabled{background:transparent; border-color:transparent; color:var(--text); cursor:default; -webkit-text-fill-color:var(--text); opacity:1}
+table.lev td.guess input{background:var(--guess); border-color:var(--accent-line)}
+table.lev td.guess input:disabled{background:var(--guess); border-color:transparent}
+table.lev .calc{color:var(--dim)}
+table.lev .vaobtn{background:var(--panel2); border:1px solid var(--line); border-radius:5px; padding:2px 7px; font-size:12px}
+table.lev .vaobtn.on{border-color:var(--accent-line); color:var(--accent)}
+tr.vaorow td{background:#161920}
+.vaolist{display:flex; flex-direction:column; gap:5px; text-align:left; padding:4px 2px}
+.vaoitem{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px}
+.vaoitem select{background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:3px 5px}
+.vaoitem input{width:74px !important; min-width:0 !important}
+.vaoitem .st{font-size:11px; color:var(--dim)}
+.vaoitem .st.no{color:var(--warn)}
+.vaoitem .st.yes{color:var(--ok)}
+
+/* ---------- modal ---------- */
+#modalRoot{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.6); z-index:50; padding:16px}
+#modalRoot.on{display:flex}
+.modal{
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px;
+  width:min(680px,100%); max-height:86vh; overflow:auto; box-shadow:0 20px 60px rgba(0,0,0,.5);
+}
+.modal h2{margin:0 0 4px; font-size:16px}
+.modal .sub{color:var(--dim); font-size:12px; margin-bottom:12px}
+.modal .foot{display:flex; justify-content:flex-end; gap:8px; margin-top:14px}
+.modal .fileline{
+  display:grid; grid-template-columns:1fr 130px 150px; gap:8px; align-items:center;
+  padding:7px; border:1px solid var(--line); border-radius:var(--radius); margin-bottom:6px; background:var(--panel2);
+}
+.modal .fileline .fn{font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.modal select,.modal input{background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px; width:100%}
+@media (max-width:640px){ .modal .fileline{grid-template-columns:1fr; gap:5px} }
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <h1>Levantamento<span>.</span></h1>
+  <div class="pagenav">
+    <button class="btn sm" id="prevPg">&lsaquo;</button>
+    <span id="pgInfo">- / -</span>
+    <button class="btn sm" id="nextPg">&rsaquo;</button>
+  </div>
+  <div class="seg" id="viewSeg">
+    <button data-v="planta" class="on">Planta</button>
+    <button data-v="tabela">Tabela</button>
+  </div>
+  <div class="zoombox">
+    <button class="btn sm" id="zOut">&minus;</button>
+    <input id="zVal" value="100"><span style="color:var(--dim)">%</span>
+    <button class="btn sm" id="zIn">+</button>
+    <button class="btn sm" id="zFit">Ajustar</button>
+  </div>
+  <button class="btn" id="btnTags">&#127991; Nomes</button>
+  <div class="spacer"></div>
+  <button class="btn" id="btnCsv">Exportar CSV</button>
+  <button class="btn primary" id="btnAdd">+ Pranchas</button>
+  <input type="file" id="fileIn" accept="application/pdf" multiple hidden>
+</header>
+
+<div id="floorsbar"><span class="empty">Nenhuma prancha importada — clique em “+ Pranchas”.</span></div>
+
+<div id="workspace">
+  <main>
+    <div id="stage">
+      <div id="canvasWrap" style="display:none">
+        <canvas id="pdfCanvas"></canvas>
+        <canvas id="drawCanvas"></canvas>
+      </div>
+      <div id="empty">
+        <div>
+          <b>Importe as pranchas do projeto</b>
+          Arquitetura, estrutura, fundação, hidráulica, elétrica, ar-condicionado.<br>
+          O app lê os ambientes do PDF; você confere e completa.
+        </div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="sec">
+        <h3><b>0</b> · Analisar</h3>
+        <div class="body">
+          <label class="f">Disciplina desta prancha
+            <select id="selDisc">
+              <option value="arq">Arquitetura</option>
+              <option value="est">Estrutura</option>
+              <option value="fund">Fundação</option>
+              <option value="hid">Hidráulica</option>
+              <option value="ele">Elétrica</option>
+              <option value="avac">Ar-condicionado</option>
+            </select>
+          </label>
+          <button class="btn primary" id="btnAnalisar">Analisar planta</button>
+          <div id="analiseOut" class="hint">Importe uma prancha e clique em Analisar.</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h3><b>1</b> · Calibrar escala</h3>
+        <div class="body">
+          <button class="btn" id="btnEscala">Ler escala do carimbo</button>
+          <button class="btn" id="btnCalib">Calibrar por uma cota</button>
+          <div id="calibInfo" class="hint">Sem calibração nesta página.</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h3><b>2</b> · Ferramentas</h3>
+        <div class="body">
+          <div class="tools">
+            <button class="btn" data-tool="lado">Lado</button>
+            <button class="btn" data-tool="perim">Perímetro</button>
+            <button class="btn" data-tool="linear">Linear</button>
+            <button class="btn" data-tool="count">Contagem</button>
+            <button class="btn" data-tool="pan" style="grid-column:span 2">Mover (pan)</button>
+          </div>
+          <div id="status">Selecione um ambiente e uma ferramenta.</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h3>Medições · <span id="qtdMed">0</span></h3>
+        <div class="body">
+          <div class="row">
+            <button class="btn sm grow" id="btnNovoAmb">+ Ambiente manual</button>
+            <button class="btn sm" id="btnLimpar">Limpar página</button>
+          </div>
+          <div id="lista"><div class="none">Nada medido nesta página ainda.</div></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <h3>Totais do pavimento</h3>
+        <div class="body"><div class="totais" id="totais"></div></div>
+      </div>
+    </aside>
+  </main>
+
+  <section id="tableview"></section>
+</div>
+
+<div id="modalRoot"><div class="modal" id="modalBox"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+/* na obra costuma faltar internet: se o CDN falhar, cai para a copia local em vendor/ */
+if (!window.pdfjsLib) { window.__pdfLocal = 1; document.write('<scr' + 'ipt src="vendor/pdf.min.js"><\/scr' + 'ipt>'); }
+</script>
+<script>
+"use strict";
+/* ============================================================
+   Levantamento de Obra — módulo 1
+   Regra de ouro: TODA coordenada guardada está em unidades PDF
+   na escala 1 (baseViewport). O zoom só afeta a exibição.
+   ============================================================ */
+if (typeof pdfjsLib === "undefined") {
+  document.body.innerHTML = "<div style='padding:40px;font:15px sans-serif;color:#e9ecf1'>" +
+    "Nao foi possivel carregar o pdf.js (nem do CDN nem de <b>vendor/pdf.min.js</b>).</div>";
+  throw new Error("pdf.js ausente");
+}
+pdfjsLib.GlobalWorkerOptions.workerSrc = window.__pdfLocal
+  ? "vendor/pdf.worker.min.js"
+  : "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+/* ---------- atalhos e formatação BR ---------- */
+const $  = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function fmt(n, d) {
+  d = d === undefined ? 2 : d;
+  if (n === null || n === undefined || n === "" || !isFinite(n)) return "";
+  return Number(n).toFixed(d).replace(".", ",");
+}
+function num(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  let s = String(v).trim();
+  if (!s) return null;
+  s = s.replace(/\s/g, "");
+  if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+  const n = parseFloat(s);
+  return isFinite(n) ? n : null;
+}
+const esc = s => String(s === null || s === undefined ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const PAVS  = ["Subsolo", "Térreo", "1º Pav", "2º Pav", "3º Pav", "Cobertura", "Ático"];
+const DISCS = [["arq","Arquitetura"],["est","Estrutura"],["fund","Fundação"],
+               ["hid","Hidráulica"],["ele","Elétrica"],["avac","Ar-condicionado"]];
+const DISC_NOME = Object.fromEntries(DISCS);
+const PAV_ICON = { "Subsolo":"▽", "Térreo":"🏠", "Cobertura":"☁", "Ático":"☁" };
+const CORES = ["#ff7a1a","#4ec98a","#7db2e8","#e0c470","#e07dc4","#8ad6d0","#c9a0ff","#ff9f9f"];
+
+/* ---------- estado ---------- */
+const state = {
+  floors: [],          // uma prancha por pavimento importado
+  fi: -1,              // índice do pavimento ativo
+  zoom: 1,
+  baseViewport: null,  // viewport escala 1 (unidades PDF) da página atual
+  tool: null,          // calib|lado|perim|linear|count|pan|null
+  selectedId: null,
+  showTags: true,
+  measures: [],
+  view: "planta",
+  tabFloor: "todos",
+  tabEdit: false,
+  vaosAbertos: {}
+};
+const curFloor = () => state.floors[state.fi] || null;
+const floorId  = () => (curFloor() ? curFloor().id : null);
+const pageNum  = () => (curFloor() ? curFloor().pageNum : 1);
+const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+const pageMeasures = () =>
+  state.measures.filter(m => m.floor === floorId() && m.page === pageNum());
+const byId = id => state.measures.find(m => m.id === id) || null;
+const selected = () => byId(state.selectedId);
+
+function calib() {                     // metros por unidade PDF, da página atual
+  const f = curFloor();
+  return f ? (f.calib[f.pageNum] || null) : null;
+}
+function setCalib(v) {
+  const f = curFloor();
+  if (f) { f.calib[f.pageNum] = v; renderCalibInfo(); }
+}
+
+/* ---------- status: nenhuma ferramenta falha em silêncio ---------- */
+let statusTimer = null;
+function setStatus(msg, kind) {
+  const el = $("#status");
+  el.className = kind || "";
+  el.innerHTML = msg;
+  clearTimeout(statusTimer);
+  if (kind === "ok") statusTimer = setTimeout(() => { el.className = ""; }, 6000);
+}
+
+/* ---------- modal próprio (prompt() nativo trava em navegador embutido) ---------- */
+function modal(opts) {
+  return new Promise(resolve => {
+    const box = $("#modalBox");
+    box.innerHTML =
+      "<h2>" + opts.title + "</h2>" +
+      (opts.sub ? '<div class="sub">' + opts.sub + "</div>" : "") +
+      '<div id="modalBody">' + (opts.body || "") + "</div>" +
+      '<div class="foot">' +
+        (opts.cancel === false ? "" : '<button class="btn" id="mCancel">Cancelar</button>') +
+        '<button class="btn primary" id="mOk">' + (opts.ok || "Confirmar") + "</button>" +
+      "</div>";
+    $("#modalRoot").classList.add("on");
+    const body = $("#modalBody");
+    if (opts.onOpen) opts.onOpen(body);
+    const first = $("input,select", body);
+    if (first) { first.focus(); if (first.select) first.select(); }
+
+    function close(val) {
+      $("#modalRoot").classList.remove("on");
+      document.removeEventListener("keydown", onKey);
+      box.innerHTML = "";
+      resolve(val);
+    }
+    function ok() {
+      const v = opts.read ? opts.read(body) : true;
+      if (v === undefined) return;          // read() inválido: mantém aberto
+      close(v);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") close(null);
+      if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") { e.preventDefault(); ok(); }
+    }
+    $("#mOk").onclick = ok;
+    if ($("#mCancel")) $("#mCancel").onclick = () => close(null);
+    document.addEventListener("keydown", onKey);
+  });
+}
+
+/* ============================================================
+   IMPORTAR PRANCHAS
+   ============================================================ */
+function guessPav(fn) {
+  const s = fn.toUpperCase().replace(/[_\s]/g, "-");
+  if (/(^|-)(SUB|SS|SUBSOLO)/.test(s)) return "Subsolo";
+  if (/COB|COBERTURA|TELHADO/.test(s)) return "Cobertura";
+  if (/ATICO|ÁTICO/.test(s)) return "Ático";
+  if (/(^|-)(TER|TERREO|TÉRREO|PAV-?0|PT)(-|$|\.)/.test(s) || /TERREO|TÉRREO/.test(s)) return "Térreo";
+  if (/(1|PRIMEIRO)[-º°]?\s*PAV|PAV-?1|1PAV|1o-?PAV/.test(s)) return "1º Pav";
+  if (/(2|SEGUNDO)[-º°]?\s*PAV|PAV-?2|2PAV/.test(s)) return "2º Pav";
+  if (/(3|TERCEIRO)[-º°]?\s*PAV|PAV-?3|3PAV/.test(s)) return "3º Pav";
+  return "Térreo";
+}
+function guessDisc(fn) {
+  const s = fn.toUpperCase();
+  if (/HID|SANIT|AGUA|ÁGUA|ESGOTO|PLUV/.test(s)) return "hid";
+  if (/ELE|ELET|ELÉT|LUM|SPDA/.test(s)) return "ele";
+  if (/AVAC|CLIMA|AR-?COND|HVAC/.test(s)) return "avac";
+  if (/FUND|SAPAT|ESTACA|BALDR/.test(s)) return "fund";
+  if (/EST|FORMA|ARMA|METAL|1931/.test(s)) return "est";
+  return "arq";
+}
+
+$("#btnAdd").onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = async e => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = "";
+  if (!files.length) return;
+
+  const linhas = files.map((f, i) =>
+    '<div class="fileline">' +
+      '<div class="fn" title="' + esc(f.name) + '">' + esc(f.name) + "</div>" +
+      '<select data-pav="' + i + '">' +
+        PAVS.map(p => '<option' + (p === guessPav(f.name) ? " selected" : "") + ">" + p + "</option>").join("") +
+      "</select>" +
+      '<select data-disc="' + i + '">' +
+        DISCS.map(d => '<option value="' + d[0] + '"' + (d[0] === guessDisc(f.name) ? " selected" : "") + ">" + d[1] + "</option>").join("") +
+      "</select>" +
+    "</div>"
+  ).join("");
+
+  const conf = await modal({
+    title: "Classificar pranchas",
+    sub: "Pavimento e disciplina foram adivinhados pelo nome do arquivo — confira.",
+    body: '<div style="display:grid;grid-template-columns:1fr 130px 150px;gap:8px;font-size:11px;color:var(--dim);padding:0 7px 4px"><div>Arquivo</div><div>Pavimento</div><div>Disciplina</div></div>' + linhas,
+    ok: "Importar",
+    read: b => files.map((f, i) => ({
+      file: f,
+      pav: $('[data-pav="' + i + '"]', b).value,
+      disc: $('[data-disc="' + i + '"]', b).value
+    }))
+  });
+  if (!conf) return;
+
+  for (const c of conf) {
+    try {
+      const buf = await c.file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      state.floors.push({
+        id: uid(), name: c.pav, pranchaNome: c.file.name,
+        pdf, numPages: pdf.numPages, pageNum: 1, discipline: c.disc, calib: {}
+      });
+    } catch (err) {
+      setStatus("Falha ao abrir <b>" + esc(c.file.name) + "</b>: " + esc(err.message), "err");
+    }
+  }
+  if (state.floors.length) {
+    state.fi = state.floors.length - 1;
+    $("#canvasWrap").style.display = "";
+    $("#empty").style.display = "none";
+    renderFloors();
+    await abrirPagina(true);
+    setStatus("Pranchas importadas. Calibre a escala e clique em <b>Analisar planta</b>.", "ok");
+  }
+};
+
+function renderFloors() {
+  const bar = $("#floorsbar");
+  if (!state.floors.length) {
+    bar.innerHTML = '<span class="empty">Nenhuma prancha importada — clique em “+ Pranchas”.</span>';
+    return;
+  }
+  bar.innerHTML = state.floors.map((f, i) => {
+    const ic = PAV_ICON[f.name] || "🏢";
+    return '<div class="floortab' + (i === state.fi ? " on" : "") + '" data-i="' + i + '" title="' + esc(f.pranchaNome) + '">' +
+      '<span class="nm">' + ic + " " + esc(f.name) + "</span>" +
+      '<span class="badge">' + DISC_NOME[f.discipline] + " · " + f.numPages + "</span>" +
+      '<button class="x" data-del="' + i + '" title="Remover prancha">✕</button>' +
+    "</div>";
+  }).join("");
+
+  $$(".floortab", bar).forEach(el => {
+    const i = +el.dataset.i;
+    el.onclick = ev => {
+      if (ev.target.dataset.del !== undefined) return;
+      if (i === state.fi) return;
+      state.fi = i; state.selectedId = null;
+      renderFloors(); abrirPagina(true);
+    };
+    $(".nm", el).ondblclick = async ev => {
+      ev.stopPropagation();
+      const nome = await modal({
+        title: "Renomear pavimento",
+        body: '<input id="nvNome" value="' + esc(state.floors[i].name) + '">',
+        read: b => $("#nvNome", b).value.trim() || undefined
+      });
+      if (nome) { state.floors[i].name = nome; renderFloors(); renderTabela(); }
+    };
+    $(".x", el).onclick = ev => {
+      ev.stopPropagation();
+      const fid = state.floors[i].id;
+      state.measures = state.measures.filter(m => m.floor !== fid);
+      state.floors.splice(i, 1);
+      state.fi = Math.min(state.fi, state.floors.length - 1);
+      state.selectedId = null;
+      renderFloors();
+      if (state.floors.length) abrirPagina(true);
+      else {
+        $("#canvasWrap").style.display = "none";
+        $("#empty").style.display = "";
+        renderLista(); renderTabela();
+      }
+    };
+  });
+}
+
+/* ============================================================
+   RENDER DO PDF
+   cancel + contador de sequência + canvas offscreen:
+   sem isso a planta pisca/fica branca ao mudar o zoom.
+   ============================================================ */
+let renderTask = null, renderSeq = 0, curPage = null;
+
+async function abrirPagina(fit) {
+  const f = curFloor();
+  if (!f) return;
+  curPage = await f.pdf.getPage(f.pageNum);
+  state.baseViewport = curPage.getViewport({ scale: 1 });
+  if (fit) {
+    const w = $("#stage").clientWidth - 24;
+    state.zoom = clamp(w / state.baseViewport.width, 0.05, 8);
+    $("#zVal").value = Math.round(state.zoom * 100);
+  }
+  $("#selDisc").value = f.discipline;
+  $("#pgInfo").textContent = f.pageNum + " / " + f.numPages;
+  $("#analiseOut").innerHTML = "Prancha <span class='k'>" + esc(f.pranchaNome) +
+    "</span> · pág. " + f.pageNum + ". Clique em <b>Analisar planta</b>.";
+  renderCalibInfo();
+  await desenharPagina();
+  renderLista(); renderTotais(); renderTabela();
+}
+
+async function desenharPagina() {
+  const f = curFloor();
+  if (!f || !curPage) return;
+  const seq = ++renderSeq;
+  const d = dpr();
+  const vp = curPage.getViewport({ scale: state.zoom * d });
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, Math.floor(vp.width));
+  off.height = Math.max(1, Math.floor(vp.height));
+
+  if (renderTask) { try { renderTask.cancel(); } catch (e) {} }
+  renderTask = curPage.render({ canvasContext: off.getContext("2d"), viewport: vp });
+  try {
+    await renderTask.promise;
+  } catch (err) {
+    if (err && err.name === "RenderingCancelledException") return;
+    setStatus("Erro ao renderizar a página: " + esc(err.message), "err");
+    return;
+  }
+  if (seq !== renderSeq) return;         // chegou atrasado, descarta
+
+  const pc = $("#pdfCanvas"), dc = $("#drawCanvas");
+  const cssW = off.width / d, cssH = off.height / d;
+  pc.width = off.width; pc.height = off.height;
+  pc.style.width = cssW + "px"; pc.style.height = cssH + "px";
+  pc.getContext("2d").drawImage(off, 0, 0);
+  dc.width = off.width; dc.height = off.height;
+  dc.style.width = cssW + "px"; dc.style.height = cssH + "px";
+  redraw();
+}
+
+/* ---------- zoom com ponto focal ---------- */
+function setZoom(z, focal) {
+  if (!state.baseViewport) return;
+  const stage = $("#stage");
+  const wrap = $("#canvasWrap");
+  z = clamp(z, 0.05, 8);
+  if (Math.abs(z - state.zoom) < 1e-6) return;
+  const sr = stage.getBoundingClientRect();
+  if (!focal) focal = { x: sr.left + stage.clientWidth / 2, y: sr.top + stage.clientHeight / 2 };
+  const wr = wrap.getBoundingClientRect();
+  const px = (focal.x - wr.left) / state.zoom;
+  const py = (focal.y - wr.top) / state.zoom;
+  state.zoom = z;
+  $("#zVal").value = Math.round(z * 100);
+  desenharPagina().then(() => {
+    stage.scrollLeft = px * z - (focal.x - sr.left);
+    stage.scrollTop  = py * z - (focal.y - sr.top);
+  });
+}
+$("#zIn").onclick  = () => setZoom(state.zoom * 1.25);
+$("#zOut").onclick = () => setZoom(state.zoom / 1.25);
+$("#zFit").onclick = () => {
+  if (!state.baseViewport) return;
+  setZoom(($("#stage").clientWidth - 24) / state.baseViewport.width);
+};
+$("#zVal").onchange = e => { const v = num(e.target.value); if (v) setZoom(v / 100); };
+$("#stage").addEventListener("wheel", e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  setZoom(state.zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), { x: e.clientX, y: e.clientY });
+}, { passive: false });
+
+$("#prevPg").onclick = () => { const f = curFloor(); if (f && f.pageNum > 1) { f.pageNum--; state.selectedId = null; abrirPagina(false); } };
+$("#nextPg").onclick = () => { const f = curFloor(); if (f && f.pageNum < f.numPages) { f.pageNum++; state.selectedId = null; abrirPagina(false); } };
+$("#selDisc").onchange = e => { const f = curFloor(); if (f) f.discipline = e.target.value; renderFloors(); };
+$("#btnTags").onclick = () => {
+  state.showTags = !state.showTags;
+  $("#btnTags").classList.toggle("on", !state.showTags);
+  $("#btnTags").innerHTML = state.showTags ? "&#127991; Nomes" : "&#127991; Nomes ocultos";
+  redraw();
+};
+
+/* ---------- centralizar um ambiente na planta ---------- */
+function centralizar(m) {
+  const p = ancora(m);
+  if (!p) return;
+  const stage = $("#stage");
+  const k = state.zoom;
+  stage.scrollTo({ left: p.x * k - stage.clientWidth / 2, top: p.y * k - stage.clientHeight / 2, behavior: "smooth" });
+}
+function ancora(m) {
+  if (m.pos) return m.pos;
+  const pts = m.outline || m.points || m.ladoPts;
+  if (pts && pts.length) {
+    let sx = 0, sy = 0;
+    pts.forEach(p => { sx += p.x; sy += p.y; });
+    return { x: sx / pts.length, y: sy / pts.length };
+  }
+  return null;
+}
+
+/* ============================================================
+   DESENHO DAS MEDIÇÕES (camada transparente)
+   ============================================================ */
+let draft = { pts: [], mouse: null };
+
+function redraw() {
+  const c = $("#drawCanvas");
+  if (!c.width) return;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  const d = dpr(), k = state.zoom * d;
+  const T = p => ({ x: p.x * k, y: p.y * k });
+
+  pageMeasures().forEach(m => {
+    const on = m.id === state.selectedId;
+    const cor = m.color || "#ff7a1a";
+    const poly = m.outline || (m.type === "area" ? m.points : null);
+
+    if (poly && poly.length > 1) {
+      ctx.beginPath();
+      poly.forEach((p, i) => { const q = T(p); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
+      ctx.closePath();
+      ctx.fillStyle = hexA(cor, on ? 0.26 : 0.13); ctx.fill();
+      ctx.strokeStyle = cor; ctx.lineWidth = (on ? 2.6 : 1.6) * d; ctx.stroke();
+    }
+    if (m.type === "linear" && m.points && m.points.length > 1) {
+      ctx.beginPath();
+      m.points.forEach((p, i) => { const q = T(p); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
+      ctx.strokeStyle = cor; ctx.lineWidth = (on ? 3.2 : 2.2) * d; ctx.stroke();
+    }
+    if (m.type === "count" && m.points) {
+      m.points.forEach(p => {
+        const q = T(p);
+        ctx.beginPath(); ctx.arc(q.x, q.y, 4.5 * d, 0, 7);
+        ctx.fillStyle = cor; ctx.fill();
+        ctx.strokeStyle = "#0e1013"; ctx.lineWidth = 1.5 * d; ctx.stroke();
+      });
+    }
+    if (m.ladoPts && m.ladoPts.length === 2) {
+      const a = T(m.ladoPts[0]), b = T(m.ladoPts[1]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = cor; ctx.lineWidth = (on ? 3.4 : 2.4) * d; ctx.stroke();
+      [a, b].forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, 3.5 * d, 0, 7); ctx.fillStyle = cor; ctx.fill(); });
+    }
+
+    const an = ancora(m);
+    if (!an) return;
+    const q = T(an);
+    if (m.type === "annot" || m.pos) {                 // pin
+      ctx.beginPath(); ctx.arc(q.x, q.y, (on ? 8 : 6) * d, 0, 7);
+      ctx.fillStyle = cor; ctx.fill();
+      ctx.strokeStyle = on ? "#fff" : "#0e1013"; ctx.lineWidth = 2 * d; ctx.stroke();
+    }
+    if (state.showTags) rotulo(ctx, q.x, q.y + 12 * d, rotuloTxt(m), cor, on, d);
+  });
+
+  if (draft.pts.length) {                              // desenho em andamento
+    const pts = draft.pts.concat(draft.mouse ? [draft.mouse] : []);
+    ctx.setLineDash([6 * d, 5 * d]);
+    ctx.beginPath();
+    pts.forEach((p, i) => { const q = T(p); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
+    ctx.strokeStyle = "#ff7a1a"; ctx.lineWidth = 2 * d; ctx.stroke();
+    ctx.setLineDash([]);
+    draft.pts.forEach(p => {
+      const q = T(p);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 3.5 * d, 0, 7); ctx.fillStyle = "#ff7a1a"; ctx.fill();
+    });
+  }
+}
+function rotuloTxt(m) {
+  const t = [];
+  if (m.name) t.push(m.name);
+  if (m.type === "count") t.push((m.points ? m.points.length : 0) + " un");
+  else if (m.type === "linear") t.push(fmt(m.comp) + " m");
+  else if (m.area) t.push(fmt(m.area) + " m²");
+  return t;
+}
+function rotulo(ctx, x, y, linhas, cor, on, d) {
+  if (!linhas.length) return;
+  ctx.font = "600 " + (11 * d) + "px -apple-system,Segoe UI,Roboto,sans-serif";
+  const w = Math.max.apply(null, linhas.map(t => ctx.measureText(t).width)) + 10 * d;
+  const h = linhas.length * 13 * d + 6 * d;
+  ctx.fillStyle = on ? "rgba(255,122,26,.92)" : "rgba(14,16,19,.82)";
+  ctx.strokeStyle = cor; ctx.lineWidth = 1 * d;
+  ctx.beginPath(); ctx.rect(x - w / 2, y, w, h); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = on ? "#17110a" : "#e9ecf1";
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  linhas.forEach((t, i) => ctx.fillText(t, x, y + 4 * d + i * 13 * d));
+  ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+}
+function hexA(hex, a) {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16);
+  return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+}
+
+/* ---------- geometria (unidades PDF -> metros) ---------- */
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function areaPoly(pts) {                                // Gauss / shoelace
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    s += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(s) / 2;
+}
+const perimPoly = pts => pts.reduce((s, p, i) => s + dist(p, pts[(i + 1) % pts.length]), 0);
+const compPoly  = pts => pts.reduce((s, p, i) => i ? s + dist(p, pts[i - 1]) : 0, 0);
+
+/* ============================================================
+   INTERAÇÃO NA PLANTA
+   ============================================================ */
+const dc = $("#drawCanvas");
+const toPdf = e => {
+  const r = dc.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / state.zoom, y: (e.clientY - r.top) / state.zoom };
+};
+function maisProximo(p, maxPx) {
+  const lim = (maxPx || 34) / state.zoom;
+  let best = null, bd = Infinity;
+  pageMeasures().forEach(m => {
+    const a = ancora(m);
+    if (!a) return;
+    const d = dist(a, p);
+    if (d < bd) { bd = d; best = m; }
+  });
+  return bd <= lim || (best && bd <= 260 / state.zoom && best.type === "annot") ? best : null;
+}
+function setTool(t) {
+  state.tool = state.tool === t ? null : t;
+  draft = { pts: [], mouse: null };
+  $$("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === state.tool));
+  dc.className = state.tool === "pan" ? "pan" : (state.tool ? "" : "idle");
+  const dicas = {
+    lado: "Selecione o ambiente e clique nas <b>2 pontas de um lado</b>. O outro lado sai da área.",
+    perim: "Clique em <b>cada canto</b> do ambiente. Enter (ou 2 cliques no mesmo ponto) fecha.",
+    linear: "Clique ao longo da linha. Enter finaliza.",
+    count: "Clique em cada item a contar. Enter finaliza.",
+    pan: "Arraste para mover a planta.",
+    calib: "Clique nas <b>2 pontas de uma cota conhecida</b>."
+  };
+  setStatus(state.tool ? dicas[state.tool] : "Ferramenta desligada. Clique num pin para selecionar o ambiente.");
+  redraw();
+}
+$$("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+/* pan por arraste */
+let panning = null;
+dc.addEventListener("mousedown", e => {
+  if (state.tool !== "pan") return;
+  const st = $("#stage");
+  panning = { x: e.clientX, y: e.clientY, l: st.scrollLeft, t: st.scrollTop };
+  dc.classList.add("grabbing");
+});
+window.addEventListener("mousemove", e => {
+  if (panning) {
+    const st = $("#stage");
+    st.scrollLeft = panning.l - (e.clientX - panning.x);
+    st.scrollTop  = panning.t - (e.clientY - panning.y);
+  }
+});
+window.addEventListener("mouseup", () => { panning = null; dc.classList.remove("grabbing"); });
+
+dc.addEventListener("mousemove", e => {
+  if (!draft.pts.length) return;
+  draft.mouse = toPdf(e);
+  redraw();
+});
+dc.addEventListener("dblclick", e => {
+  if (state.tool) return;                       // duplo-clique só amplia sem ferramenta ativa
+  setZoom(state.zoom * 1.6, { x: e.clientX, y: e.clientY });
+});
+window.addEventListener("keydown", e => {
+  if ($("#modalRoot").classList.contains("on")) return;
+  if (e.key === "Enter" && draft.pts.length) { e.preventDefault(); fecharDesenho(); }
+  if (e.key === "Escape") { draft = { pts: [], mouse: null }; redraw(); setTool(null); }
+});
+
+dc.addEventListener("click", async e => {
+  if (state.tool === "pan") return;
+  const p = toPdf(e);
+
+  if (!state.tool) {                             // seleção simples
+    const m = maisProximo(p);
+    state.selectedId = m ? m.id : null;
+    renderLista(); redraw();
+    if (m) setStatus("Selecionado: <b>" + esc(m.name || "sem nome") + "</b>.");
+    return;
+  }
+
+  if (state.tool === "calib") {
+    draft.pts.push(p);
+    redraw();
+    if (draft.pts.length === 2) {
+      const d = dist(draft.pts[0], draft.pts[1]);
+      const v = await modal({
+        title: "Calibrar escala",
+        sub: "Quanto mede, na obra, a cota que você acabou de clicar?",
+        body: '<input id="cotaV" placeholder="ex.: 3,45" inputmode="decimal"> <div class="hint" style="margin-top:6px">Valor em metros.</div>',
+        read: b => { const n = num($("#cotaV", b).value); return n && n > 0 ? n : undefined; }
+      });
+      draft = { pts: [], mouse: null };
+      if (v && d > 0) {
+        setCalib(v / d);
+        recalcTudo();
+        setStatus("Escala calibrada: 1 unidade PDF = " + fmt(v / d, 5) + " m.", "ok");
+      }
+      setTool(null);
+    }
+    return;
+  }
+
+  /* ferramentas que precisam de um ambiente selecionado */
+  if (state.tool === "lado" || state.tool === "perim") {
+    if (!selected() && !draft.pts.length) {
+      const m = maisProximo(p, 60);
+      if (m) {
+        state.selectedId = m.id;
+        renderLista(); redraw();
+        setStatus("Ambiente <b>" + esc(m.name || "sem nome") + "</b> selecionado. Agora clique " +
+          (state.tool === "lado" ? "nas 2 pontas de um lado." : "nos cantos do ambiente."));
+        return;
+      }
+      if (state.tool === "lado") {
+        setStatus("Nenhum ambiente perto do clique. Selecione um ambiente (pin ou card) antes de usar <b>Lado</b>.", "warn");
+        return;
+      }
+    }
+  }
+
+  if (state.tool === "lado") {
+    draft.pts.push(p); redraw();
+    if (draft.pts.length === 2) { aplicarLado(selected(), draft.pts.slice()); draft = { pts: [], mouse: null }; }
+    return;
+  }
+
+  if (draft.pts.length && dist(draft.pts[draft.pts.length - 1], p) * state.zoom < 6) {
+    fecharDesenho();                             // 2 cliques no mesmo lugar fecham
+    return;
+  }
+  draft.pts.push(p);
+  if (state.tool === "count") { fecharDesenho(true); return; }
+  redraw();
+  setStatus((state.tool === "perim" ? "Perímetro" : "Linear") + ": " + draft.pts.length +
+    " ponto(s). Enter fecha.");
+});
+
+function aplicarLado(m, pts) {
+  const c = calib();
+  if (!c) { setStatus("Calibre a escala antes de medir.", "warn"); setTool(null); return; }
+  const lado = dist(pts[0], pts[1]) * c;
+  m.ladoPts = pts;
+  m.lado = lado;
+  m.outline = null;                              // lado OU contorno, nunca os dois
+  recalcMedida(m);
+  state.selectedId = null;                       // libera para encadear
+  setTool(null);
+  renderLista(); renderTabela(); redraw();
+  const outro = m.area && lado ? m.area / lado : null;
+  setStatus("✔ <b>" + esc(m.name || "ambiente") + "</b>: lado " + fmt(lado) +
+    (outro ? " × " + fmt(outro) : "") + " → perímetro " + fmt(num(m.perimetro)) +
+    " m. Clique no próximo ambiente.", "ok");
+}
+
+function fecharDesenho(forcado) {
+  const c = calib();
+  const pts = draft.pts.slice();
+  draft = { pts: [], mouse: null };
+  if (!pts.length) return;
+
+  if (state.tool === "count") {
+    let m = pageMeasures().find(x => x.type === "count" && x.id === state.selectedId);
+    if (!m) {
+      m = novaMedida({ type: "count", name: "Contagem", points: [] });
+      state.selectedId = m.id;
+    }
+    m.points = (m.points || []).concat(pts);
+    m.qtd = m.points.length;
+    renderLista(); renderTabela(); redraw();
+    setStatus("Contagem <b>" + esc(m.name) + "</b>: " + m.points.length + " un. Enter finaliza.");
+    if (!forcado) { setTool(null); state.selectedId = null; }
+    return;
+  }
+
+  if (state.tool === "linear") {
+    if (pts.length < 2) { redraw(); return; }
+    if (!c) { setStatus("Calibre a escala antes de medir.", "warn"); setTool(null); redraw(); return; }
+    const m = novaMedida({ type: "linear", name: "Linear", points: pts, comp: compPoly(pts) * c });
+    setTool(null); state.selectedId = null;
+    renderLista(); renderTabela(); redraw();
+    setStatus("✔ Linear: <b>" + fmt(m.comp) + " m</b>.", "ok");
+    return;
+  }
+
+  /* perímetro / contorno de ambiente */
+  if (pts.length < 3) { redraw(); return; }
+  if (!c) { setStatus("Calibre a escala antes de medir.", "warn"); setTool(null); redraw(); return; }
+  let m = selected();
+  if (!m || m.type === "linear" || m.type === "count") {
+    m = novaMedida({ type: "area", name: "Ambiente " + (pageMeasures().length + 1), points: pts });
+  }
+  m.outline = pts;
+  m.lado = null; m.ladoPts = null;               // contorno apaga o Lado
+  const per = perimPoly(pts) * c;
+  m.perimetro = fmt(per);
+  if (m.type === "area") { m.points = pts; m.area = areaPoly(pts) * c * c; }
+  else if (!m.area) m.area = areaPoly(pts) * c * c;
+  recalcMedida(m);
+  const nome = m.name;
+  state.selectedId = null; setTool(null);
+  renderLista(); renderTabela(); redraw();
+  setStatus("✔ <b>" + esc(nome) + "</b>: perímetro " + fmt(per) + " m · área " + fmt(m.area) +
+    " m². Clique no próximo ambiente.", "ok");
+}
+
+function novaMedida(o) {
+  const m = Object.assign({
+    id: uid(), floor: floorId(), page: pageNum(), type: "area", name: "",
+    area: null, pos: null, points: null, outline: null, lado: null,
+    perimetro: "", pd: "", pdOsso: "", pdGuessed: false, pdOssoGuessed: false,
+    vaos: [], qtd: 1, color: CORES[state.measures.length % CORES.length]
+  }, o);
+  state.measures.push(m);
+  return m;
+}
+function recalcMedida(m) {
+  if (m.lado && m.area) m.perimetro = fmt(2 * (m.lado + m.area / m.lado));
+  else if (m.outline) {
+    const c = calib();
+    if (c) m.perimetro = fmt(perimPoly(m.outline) * c);
+  }
+}
+function recalcTudo() {
+  const c = calib();
+  if (!c) return;
+  pageMeasures().forEach(m => {
+    if (m.type === "area" && m.points) m.area = areaPoly(m.points) * c * c;
+    if (m.type === "linear" && m.points) m.comp = compPoly(m.points) * c;
+    if (m.outline && !m.lado) m.perimetro = fmt(perimPoly(m.outline) * c);
+    if (m.ladoPts) { m.lado = dist(m.ladoPts[0], m.ladoPts[1]) * c; recalcMedida(m); }
+  });
+  renderLista(); renderTabela(); redraw();
+}
+
+/* ============================================================
+   TEXTO DO PDF — o texto vem FATIADO ("A=" + "38,85 m" + "2").
+   Agrupamos por linha e por proximidade em "runs" antes de ler.
+   ============================================================ */
+async function pageRuns() {
+  const tc = await curPage.getTextContent();
+  const base = state.baseViewport;
+  const its = [];
+  tc.items.forEach(i => {
+    if (!i.str || !i.str.trim()) return;
+    const p = base.convertToViewportPoint(i.transform[4], i.transform[5]);
+    its.push({ s: i.str, x: p[0], y: p[1], w: i.width || 0 });
+  });
+  /* 0) texto duplicado: o mesmo rótulo desenhado 2x quase no mesmo lugar */
+  const porTexto = {};
+  const uniq = [];
+  its.forEach(it => {
+    const k = it.s;
+    porTexto[k] = porTexto[k] || [];
+    if (porTexto[k].some(u => Math.abs(u.x - it.x) < 6 && Math.abs(u.y - it.y) < 6)) return;
+    porTexto[k].push(it);
+    uniq.push(it);
+  });
+  its.length = 0;
+  Array.prototype.push.apply(its, uniq);
+
+  /* 1) agrupa em linhas (o "²" sai sobrescrito e cai numa linha 3pt acima) */
+  its.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const linhas = [];
+  let ln = null;
+  its.forEach(it => {
+    if (!ln || it.y - ln.y > 4) { ln = { y: it.y, items: [it] }; linhas.push(ln); }
+    else ln.items.push(it);
+  });
+  /* 2) dentro da linha, ordena por x e quebra em runs quando o vão é grande */
+  const runs = [];
+  linhas.forEach(l => {
+    l.items.sort((a, b) => a.x - b.x);
+    let cur = null;
+    l.items.forEach(it => {
+      if (!cur || it.x - cur.x2 > 10) {
+        cur = { t: it.s, x: it.x, y: l.y, x2: it.x + it.w };
+        runs.push(cur);
+      } else {
+        cur.t += (it.x - cur.x2 > 0.8 ? " " : "") + it.s;
+        cur.x2 = Math.max(cur.x2, it.x + it.w);
+      }
+    });
+  });
+  return { runs, n: its.length };
+}
+function ancoraNum(runs, i, re) {                 // remonta 2–3 itens seguintes se preciso
+  let t = runs[i].t.replace(/\s+/g, "");
+  let m = t.match(re);
+  if (m && m[1] && /\d/.test(m[1])) return num(m[1]);
+  for (let k = 1; k <= 3 && i + k < runs.length; k++) {
+    const r2 = runs[i + k];
+    if (Math.abs(r2.y - runs[i].y) > 3) break;
+    if (r2.x - runs[i].x2 > 70) break;
+    t += r2.t.replace(/\s+/g, "");
+    m = t.match(re);
+    if (m && m[1] && /\d/.test(m[1])) return num(m[1]);
+  }
+  return null;
+}
+const RE_A  = /^A\s*[:=]\s*([\d.,]+)/i;
+const RE_PD = /^P\.?\s*D\.?\s*[:=]\s*([\d.,]+)/i;
+function ehNome(t) {
+  const s = t.trim();
+  if (s.length < 3 || s.length > 42) return false;
+  if (/^[\d.,\-\/x×°ºª\s]+$/.test(s)) return false;
+  if (RE_A.test(s.replace(/\s+/g, "")) || RE_PD.test(s.replace(/\s+/g, ""))) return false;
+  if (/\d\s*[:\/]\s*\d/.test(s)) return false;            // escala 1:50
+  if (!/[A-ZÀ-Ú]/.test(s)) return false;
+  return s === s.toUpperCase();
+}
+
+/* ---------- escala pelo carimbo ---------- */
+$("#btnEscala").onclick = async () => {
+  if (!curPage) { setStatus("Importe uma prancha primeiro.", "warn"); return; }
+  const r = await pageRuns();
+  const vw = state.baseViewport.width, vh = state.baseViewport.height;
+  const cands = [];
+  r.runs.forEach(run => {
+    const t = run.t.replace(/\s/g, "").toUpperCase();
+    const re = /1[:\/](\d{1,4})/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const v = parseInt(m[1], 10);
+      if (v >= 5 && v <= 2000) {
+        cands.push({ v: v, carimbo: (run.x > vw * 0.5 && run.y > vh * 0.6) ? 1 : 0, y: run.y });
+      }
+    }
+  });
+  if (!cands.length) {
+    setStatus("Nenhuma escala (1:50, 1/75…) encontrada no texto. Use <b>Calibrar por uma cota</b>.", "warn");
+    return;
+  }
+  cands.sort((a, b) => (b.carimbo - a.carimbo) || (b.y - a.y));
+  const e = cands[0];
+  const mpp = (25.4 / 72 / 1000) * e.v;
+  setCalib(mpp);
+  recalcTudo();
+  setStatus("Escala <b>1:" + e.v + "</b>" + (e.carimbo ? " (carimbo)" : " (fora do carimbo)") +
+    " → " + fmt(mpp, 5) + " m/unidade.<br>⚠ Confira numa cota conhecida — a folha pode ter detalhes em outra escala.", "warn");
+};
+$("#btnCalib").onclick = () => {
+  if (!curPage) { setStatus("Importe uma prancha primeiro.", "warn"); return; }
+  setTool("calib");
+};
+function renderCalibInfo() {
+  const c = calib();
+  $("#calibInfo").innerHTML = c
+    ? "Página calibrada: <b>" + fmt(c, 5) + " m</b> por unidade PDF."
+    : "Sem calibração nesta página — as medidas ficam em branco até calibrar.";
+  $("#calibInfo").className = "hint" + (c ? " ok" : " warn");
+}
+
+/* ============================================================
+   ANALISAR PLANTA
+   ============================================================ */
+$("#btnAnalisar").onclick = async () => {
+  if (!curPage) { setStatus("Importe uma prancha primeiro.", "warn"); return; }
+  const f = curFloor();
+  const out = $("#analiseOut");
+  out.innerHTML = "Lendo o texto da página…";
+  const r = await pageRuns();
+
+  if (r.n < 40) {                                  // prancha "cega": texto achatado em vetor
+    out.innerHTML = "<b class='k'>Prancha sem texto</b> (" + r.n + " itens). O PDF foi exportado com o " +
+      "texto achatado em vetor.<br>Caminhos: <b>OCR</b>, pedir o PDF com texto ou o <b>DWG</b>, " +
+      "ou <b>medir manualmente</b> com as ferramentas.";
+    setStatus("Prancha sem texto legível — meça manualmente ou peça o arquivo com texto.", "warn");
+    return;
+  }
+  if (f.discipline === "arq") await analisarArq(r.runs, out);
+  else aprendizado(r.runs, f.discipline, out);
+};
+
+async function analisarArq(runs, out) {
+  const areas = [], pds = [], nomes = [];
+  runs.forEach((run, i) => {
+    const t = run.t.replace(/\s+/g, "");
+    if (RE_A.test(t)) {
+      const v = ancoraNum(runs, i, RE_A);
+      if (v && v > 0.2 && v < 100000) areas.push({ v: v, x: run.x, y: run.y });
+      return;
+    }
+    if (RE_PD.test(t)) {
+      const v = ancoraNum(runs, i, RE_PD);
+      if (v && v > 1 && v < 20) pds.push({ v: v, x: run.x, y: run.y });
+      return;
+    }
+    if (ehNome(run.t)) nomes.push({ t: run.t.trim().replace(/\s+/g, " "), x: run.x, y: run.y });
+  });
+
+  if (!areas.length) {
+    out.innerHTML = "Nenhum rótulo <b class='k'>A=</b> encontrado nesta página. " +
+      "Se a folha é a capa/legenda, vá para a página da planta. Senão, meça manualmente.";
+    setStatus("Nada lido nesta página.", "warn");
+    return;
+  }
+
+  const antigos = pageMeasures().filter(m => m.type === "annot");
+  if (antigos.length) {
+    const ok = await modal({
+      title: "Reanalisar página",
+      sub: "Já existem " + antigos.length + " ambiente(s) lidos aqui. Eles serão substituídos (medições manuais desses ambientes se perdem).",
+      ok: "Substituir"
+    });
+    if (!ok) return;
+    const ids = new Set(antigos.map(m => m.id));
+    state.measures = state.measures.filter(m => !ids.has(m.id));
+  }
+
+  const aceitos = [];
+  let ignoradosLegenda = 0;
+  areas.forEach(a => {
+    /* dedup: mesmo valor quase no mesmo lugar = rótulo desenhado 2x */
+    if (aceitos.some(b => Math.abs(b.area - a.v) < 0.02 && Math.hypot(b.x - a.x, b.y - a.y) < 30)) return;
+
+    /* nome = MAIÚSCULAS mais próximo ACIMA (erra em ambientes colados — fica editável) */
+    let nm = null, nd = Infinity;
+    nomes.forEach(n => {
+      const dy = a.y - n.y, dx = Math.abs(n.x - a.x);
+      if (dy > 0 && dy < 60 && dx < 110) { const d = dy + dx * 0.6; if (d < nd) { nd = d; nm = n; } }
+    });
+    /* PD = mais próximo ABAIXO */
+    let pd = null, pdd = Infinity;
+    pds.forEach(p => {
+      const dy = p.y - a.y, dx = Math.abs(p.x - a.x);
+      if (dy > -4 && dy < 70 && dx < 110) { const d = dy + dx * 0.6; if (d < pdd) { pdd = d; pd = p; } }
+    });
+
+    const nome = nm ? nm.t : "AMBIENTE";
+    if (/EXEMPLO|LEGENDA|MODELO/.test(nome)) { ignoradosLegenda++; return; }
+    aceitos.push({ area: a.v, x: a.x, y: a.y, nome: nome, pd: pd ? pd.v : null });
+  });
+
+  aceitos.forEach(a => novaMedida({
+    type: "annot", name: a.nome, area: a.area,
+    pos: { x: a.x, y: a.y }, pd: a.pd ? fmt(a.pd) : ""
+  }));
+
+  const soma = aceitos.reduce((s, a) => s + a.area, 0);
+  out.innerHTML =
+    "<b class='k'>" + aceitos.length + " ambiente(s)</b> lidos · área total <b class='k'>" + fmt(soma) + " m²</b>" +
+    (ignoradosLegenda ? "<br>" + ignoradosLegenda + " ignorado(s) por parecerem legenda/exemplo." : "") +
+    "<br>Nome vem do texto em maiúsculas mais próximo acima do <b>A=</b> — em ambientes pequenos e colados " +
+    "ele erra. <b>Confira e edite</b> os nomes.";
+  state.selectedId = null;
+  renderLista(); renderTotais(); renderTabela(); redraw();
+  setStatus(aceitos.length + " ambiente(s) lidos. Confira os nomes e complete os perímetros.", "ok");
+}
+
+/* ---------- modo aprendizado: reconhece, não mede ---------- */
+const PADROES = {
+  est:  [["Pilares", /\bP\s?\d{1,3}\b/g], ["Vigas", /\bV\s?\d{1,3}\b/g], ["Lajes", /\bL\s?\d{1,3}\b/g],
+         ["Seções (20x40)", /\b\d{2}\s?[xX×]\s?\d{2,3}\b/g], ["fck", /FCK\s*[:=]?\s*\d{2,3}/gi]],
+  fund: [["Sapatas", /\bS\s?\d{1,3}\b/g], ["Blocos", /\bB\s?\d{1,3}\b/g], ["Estacas", /ESTACA\s*\d*/gi],
+         ["Baldrames", /BALDRAME/gi], ["Cotas de nível", /[-+]\s?\d[,.]\d{2}/g]],
+  hid:  [["Diâmetros Ø", /Ø\s?\d{1,3}/g], ["DN", /\bDN\s?\d{1,3}\b/gi], ["PVC", /PVC/gi],
+         ["Caixas/ralos", /CAIXA|RALO|SIF[ÃA]O|CX\b/gi], ["Registros", /REGISTRO|RG\b/gi]],
+  ele:  [["Circuitos", /\bC\s?\d{1,2}\b/g], ["TUG/TUE", /\bTU[GE]\b/gi], ["Quadros", /\bQD[CG]?\b/gi],
+         ["Luminárias", /LUMIN|LUM\b/gi], ["Interruptores", /INTERRUPTOR|INT\b/gi], ["Tomadas", /TOMADA/gi]],
+  avac: [["BTU", /\d{1,3}\.?\d{3}\s*BTU/gi], ["Splits", /SPLIT|EVAPORADOR|CONDENSADOR/gi],
+         ["Difusores", /DIFUSOR|GRELHA/gi], ["Dutos", /DUTO/gi], ["VRF", /VRF|VRV/gi]]
+};
+function aprendizado(runs, disc, out) {
+  const texto = runs.map(r => r.t).join("\n");
+  const pats = PADROES[disc] || [];
+  const achados = pats.map(p => {
+    const ms = texto.match(p[1]) || [];
+    const uniq = Array.from(new Set(ms.map(s => s.trim())));
+    return { nome: p[0], n: ms.length, ex: uniq.slice(0, 8) };
+  }).filter(a => a.n > 0);
+
+  if (!achados.length) {
+    out.innerHTML = "Nada reconhecido em <b class='k'>" + DISC_NOME[disc] + "</b> nesta página. " +
+      "Se a prancha tem texto mas os códigos são outros, me diga qual convenção o projetista usou.";
+    setStatus("Nada reconhecido — descreva a convenção do projeto.", "warn");
+    return;
+  }
+  out.innerHTML =
+    "<b class='k'>" + DISC_NOME[disc] + " — modo aprendizado</b> (reconhece, ainda não mede):<br>" +
+    achados.map(a => "• <b class='k'>" + a.nome + "</b>: " + a.n + " ocorrência(s)" +
+      (a.ex.length ? " <span style='opacity:.8'>[" + esc(a.ex.join(", ")) + "]</span>" : "")).join("<br>") +
+    "<br><br>Diga o que faz sentido levantar aqui antes de eu automatizar.";
+  setStatus("Reconhecidos " + achados.length + " tipo(s) de elemento. Nada foi medido.", "ok");
+}
+
+/* ============================================================
+   REGRAS DE NEGÓCIO
+   Parede bruta   = Perímetro × PD osso (fallback: PD acabado)
+   Parede acabada = Perímetro × PD acabado
+   Parede líquida = Parede bruta − descontos de vãos
+   Vão: PORTA desconta sempre; JANELA só desconta se > 2,00 m².
+   ============================================================ */
+const vaoArea = v => (num(v.l) || 0) * (num(v.h) || 0);
+const vaoDesc = v => { const a = vaoArea(v); return v.tipo === "porta" ? a : (a > 2 ? a : 0); };
+const descVaos = m => (m.vaos || []).reduce((s, v) => s + vaoDesc(v), 0);
+function paredes(m) {
+  const per = num(m.perimetro), pdA = num(m.pd), pdO = num(m.pdOsso);
+  const pdUse = pdO !== null ? pdO : pdA;
+  const bruta = (per !== null && pdUse !== null) ? per * pdUse : null;
+  const acab  = (per !== null && pdA !== null) ? per * pdA : null;
+  const liq   = bruta !== null ? bruta - descVaos(m) : null;
+  return { bruta: bruta, acab: acab, liq: liq };
+}
+
+/* ============================================================
+   SIDEBAR — lista de medições
+   ============================================================ */
+function renderLista() {
+  const box = $("#lista");
+  const ms = pageMeasures();
+  $("#qtdMed").textContent = ms.length;
+  if (!ms.length) {
+    box.innerHTML = '<div class="none">Nada medido nesta página ainda.</div>';
+    renderTotais();
+    return;
+  }
+  box.innerHTML = ms.map(m => {
+    const p = paredes(m);
+    return '<div class="card' + (m.id === state.selectedId ? " on" : "") + '" data-id="' + m.id + '">' +
+      '<div class="top">' +
+        '<span class="dot" style="background:' + m.color + '"></span>' +
+        '<input class="nm" value="' + esc(m.name) + '" data-f="name">' +
+        '<button class="icon" data-go="1" title="Centralizar na planta">◎</button>' +
+        '<button class="icon" data-del="1" title="Remover">✕</button>' +
+      "</div>" +
+      '<div class="meta">' +
+        '<span class="tag ' + m.type + '">' + ({ annot: "lido do PDF", area: "desenhado", linear: "linear", count: "contagem" })[m.type] + "</span>" +
+        (m.type === "count" ? "<span><b>" + (m.points ? m.points.length : 0) + "</b> un</span>" : "") +
+        (m.type === "linear" ? "<span><b>" + fmt(m.comp) + "</b> m</span>" : "") +
+        (m.area ? "<span>área <b>" + fmt(m.area) + "</b> m²</span>" : "") +
+        (m.lado ? "<span>lado <b>" + fmt(m.lado) + "</b> m</span>" : "") +
+        (p.liq !== null ? "<span>par. líq. <b>" + fmt(p.liq) + "</b> m²</span>" : "") +
+        ((m.vaos && m.vaos.length) ? "<span><b>" + m.vaos.length + "</b> vão(s)</span>" : "") +
+      "</div>" +
+      (m.type === "linear" || m.type === "count" ? "" :
+      '<div class="grid">' +
+        '<label class="f">Perímetro (m)<input value="' + esc(m.perimetro) + '" data-f="perimetro" inputmode="decimal"></label>' +
+        '<label class="f">Lado (m)<input value="' + (m.lado ? fmt(m.lado) : "") + '" data-f="lado" inputmode="decimal"></label>' +
+        '<label class="f">PD osso (m)<input value="' + esc(m.pdOsso) + '" data-f="pdOsso" inputmode="decimal"></label>' +
+        '<label class="f">PD acab. (m)<input value="' + esc(m.pd) + '" data-f="pd" inputmode="decimal"></label>' +
+      "</div>") +
+    "</div>";
+  }).join("");
+
+  $$(".card", box).forEach(el => {
+    const m = byId(el.dataset.id);
+    /* o card re-renderiza no clique: sem este guard, o select/input morre junto */
+    el.onclick = e => {
+      if (e.target.closest("input,button,select,label")) return;
+      state.selectedId = m.id;
+      renderLista(); redraw(); centralizar(m);
+    };
+    $("[data-go]", el).onclick = e => { e.stopPropagation(); state.selectedId = m.id; renderLista(); redraw(); centralizar(m); };
+    $("[data-del]", el).onclick = e => {
+      e.stopPropagation();
+      state.measures = state.measures.filter(x => x.id !== m.id);
+      if (state.selectedId === m.id) state.selectedId = null;
+      renderLista(); renderTabela(); redraw();
+    };
+    $$("[data-f]", el).forEach(inp => {
+      inp.onchange = () => { editarCampo(m, inp.dataset.f, inp.value); };
+      inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
+    });
+  });
+  renderTotais();
+}
+
+function editarCampo(m, campo, valor) {
+  if (campo === "name") { m.name = valor; }
+  else if (campo === "perimetro") {
+    m.perimetro = valor;
+    m.lado = null; m.ladoPts = null;             // perímetro digitado apaga o Lado
+  } else if (campo === "lado") {
+    const l = num(valor);
+    m.lado = l; m.ladoPts = null; m.outline = null;
+    if (l && m.area) m.perimetro = fmt(2 * (l + m.area / l));
+  } else if (campo === "pd") { m.pd = valor; m.pdGuessed = false; }
+  else if (campo === "pdOsso") { m.pdOsso = valor; m.pdOssoGuessed = false; }
+  else if (campo === "area") {
+    m.area = num(valor);
+    if (m.lado && m.area) m.perimetro = fmt(2 * (m.lado + m.area / m.lado));
+  } else if (campo === "qtd") m.qtd = num(valor) || 1;
+  renderLista(); renderTabela(); redraw();
+}
+
+function renderTotais() {
+  const fid = floorId();
+  const ms = state.measures.filter(m => m.floor === fid && m.type !== "linear" && m.type !== "count");
+  const area = ms.reduce((s, m) => s + (m.area || 0), 0);
+  const bruta = ms.reduce((s, m) => s + (paredes(m).bruta || 0), 0);
+  const liq = ms.reduce((s, m) => s + (paredes(m).liq || 0), 0);
+  $("#totais").innerHTML =
+    "<div><span>Ambientes</span><b>" + ms.length + "</b></div>" +
+    "<div><span>Área de piso</span><b>" + fmt(area) + " m²</b></div>" +
+    "<div><span>Parede bruta</span><b>" + fmt(bruta) + " m²</b></div>" +
+    "<div><span>Parede líquida</span><b>" + fmt(liq) + " m²</b></div>";
+}
+
+$("#btnNovoAmb").onclick = () => {
+  if (!curFloor()) { setStatus("Importe uma prancha primeiro.", "warn"); return; }
+  const m = novaMedida({ type: "area", name: "NOVO AMBIENTE" });
+  state.selectedId = m.id;
+  renderLista(); renderTabela();
+  setStatus("Ambiente manual criado. Preencha área, perímetro e pés-direitos.", "ok");
+};
+$("#btnLimpar").onclick = async () => {
+  if (!pageMeasures().length) return;
+  const ok = await modal({ title: "Limpar página", sub: "Remove todas as medições desta página. Não dá para desfazer.", ok: "Limpar" });
+  if (!ok) return;
+  const fid = floorId(), pg = pageNum();
+  state.measures = state.measures.filter(m => !(m.floor === fid && m.page === pg));
+  state.selectedId = null;
+  renderLista(); renderTabela(); redraw();
+};
+
+/* ============================================================
+   TABELA CONSOLIDADA — abre SÓ LEITURA
+   ============================================================ */
+function tabRows() {
+  const list = state.tabFloor === "todos"
+    ? state.measures
+    : state.measures.filter(m => m.floor === state.tabFloor);
+  const ordem = state.floors.map(f => f.id);
+  return list.slice().sort((a, b) => (ordem.indexOf(a.floor) - ordem.indexOf(b.floor)) || (a.page - b.page));
+}
+const nomeFloor = id => { const f = state.floors.find(x => x.id === id); return f ? f.name : "—"; };
+function moda(vals) {
+  const c = {};
+  vals.forEach(v => { if (v) c[v] = (c[v] || 0) + 1; });
+  let best = "", n = 0;
+  Object.keys(c).forEach(k => { if (c[k] > n) { n = c[k]; best = k; } });
+  return best;
+}
+
+function renderTabela() {
+  const tv = $("#tableview");
+  const rows = tabRows();
+  const ed = state.tabEdit;
+  const dis = ed ? "" : " disabled";
+
+  const chips = ['<button class="chip' + (state.tabFloor === "todos" ? " on" : "") + '" data-fl="todos">Todos</button>']
+    .concat(state.floors.map(f => '<button class="chip' + (state.tabFloor === f.id ? " on" : "") +
+      '" data-fl="' + f.id + '">' + esc(f.name) + "</button>")).join("");
+
+  const sugPd = moda(state.measures.map(m => m.pd));
+  const sugOsso = moda(state.measures.map(m => m.pdOsso));
+
+  let html =
+    '<div class="tbar">' +
+      '<div class="chips">' + chips + "</div>" +
+      '<div class="spacer" style="flex:1"></div>' +
+      '<button class="btn" id="tbAdd"' + dis + ">+ Ambiente</button>" +
+      '<button class="btn ' + (ed ? "primary" : "") + '" id="tbEdit">' + (ed ? "✓ Concluir edição" : "✎ Editar tabela") + "</button>" +
+    "</div>" +
+    '<div class="massa">' +
+      "<span>Preenchimento em massa (só os vazios):</span>" +
+      '<span>PD acab. <input id="mPd" value="' + esc(sugPd || "2,60") + '"' + dis + "></span>" +
+      '<button class="btn sm" id="mPdGo"' + dis + ">aplicar</button>" +
+      '<span>PD osso <input id="mOsso" value="' + esc(sugOsso || "3,30") + '"' + dis + "></span>" +
+      '<button class="btn sm" id="mOssoGo"' + dis + ">aplicar</button>" +
+    "</div>";
+
+  if (!rows.length) {
+    tv.innerHTML = html + '<div class="hint">Nenhuma medição ainda. Importe as pranchas, analise a planta ou crie um ambiente manual.</div>';
+    ligarTabela();
+    return;
+  }
+
+  html += "<table class='lev'><thead><tr>" +
+    "<th class='l'>Ambiente</th><th>Área (m²)</th><th>Lado (m)</th><th>Perímetro (m)</th>" +
+    "<th>PD osso</th><th>PD acab.</th><th>Parede bruta (m²)</th><th>nº vãos</th>" +
+    "<th>desc. vãos (m²)</th><th>Parede acab. (m²)</th><th>Parede líq. (m²)</th><th>Qtd.</th>" +
+    (ed ? "<th></th>" : "") + "</tr></thead><tbody>";
+
+  const NC = ed ? 13 : 12;
+  let flAtual = null, sub = null, tot = { a: 0, b: 0, d: 0, ac: 0, l: 0 };
+  const zera = () => ({ a: 0, b: 0, d: 0, ac: 0, l: 0 });
+  const linhaSoma = (cls, rot, s) =>
+    "<tr class='" + cls + "'><td class='l'>" + rot + "</td><td>" + fmt(s.a) + "</td><td></td><td></td><td></td><td></td>" +
+    "<td>" + fmt(s.b) + "</td><td></td><td>" + fmt(s.d) + "</td><td>" + fmt(s.ac) + "</td><td>" + fmt(s.l) + "</td><td></td>" +
+    (ed ? "<td></td>" : "") + "</tr>";
+
+  rows.forEach(m => {
+    if (m.floor !== flAtual) {
+      if (sub) html += linhaSoma("sub", "Subtotal " + esc(nomeFloor(flAtual)), sub);
+      flAtual = m.floor; sub = zera();
+      html += "<tr class='floorhead'><td colspan='" + NC + "'>" + esc(nomeFloor(m.floor)) + "</td></tr>";
+    }
+    const p = paredes(m), dv = descVaos(m);
+    sub.a += m.area || 0; sub.b += p.bruta || 0; sub.d += dv; sub.ac += p.acab || 0; sub.l += p.liq || 0;
+    tot.a += m.area || 0; tot.b += p.bruta || 0; tot.d += dv; tot.ac += p.acab || 0; tot.l += p.liq || 0;
+    const nv = (m.vaos || []).length;
+    const aberto = !!state.vaosAbertos[m.id];
+
+    html += "<tr data-id='" + m.id + "'>" +
+      "<td class='l'><input class='l' value='" + esc(m.name) + "' data-f='name'" + dis + "></td>" +
+      "<td><input value='" + (m.area ? fmt(m.area) : "") + "' data-f='area'" + dis + "></td>" +
+      "<td><input value='" + (m.lado ? fmt(m.lado) : "") + "' data-f='lado'" + dis + "></td>" +
+      "<td><input value='" + esc(m.perimetro) + "' data-f='perimetro'" + dis + "></td>" +
+      "<td" + (m.pdOssoGuessed ? " class='guess'" : "") + "><input value='" + esc(m.pdOsso) + "' data-f='pdOsso'" + dis + "></td>" +
+      "<td" + (m.pdGuessed ? " class='guess'" : "") + "><input value='" + esc(m.pd) + "' data-f='pd'" + dis + "></td>" +
+      "<td class='calc'>" + fmt(p.bruta) + "</td>" +
+      "<td><button class='vaobtn" + (aberto ? " on" : "") + "' data-vaos='" + m.id + "'>" + nv + " ▾</button></td>" +
+      "<td class='calc'>" + (dv ? fmt(dv) : "") + "</td>" +
+      "<td class='calc'>" + fmt(p.acab) + "</td>" +
+      "<td class='calc'>" + fmt(p.liq) + "</td>" +
+      "<td><input value='" + (m.type === "count" ? (m.points ? m.points.length : 0) : (m.qtd || 1)) + "' data-f='qtd'" + dis + "></td>" +
+      (ed ? "<td><button class='vaobtn' data-del='" + m.id + "'>✕</button></td>" : "") +
+      "</tr>";
+
+    if (aberto) {
+      html += "<tr class='vaorow'><td class='l' colspan='" + NC + "'><div class='vaolist'>" +
+        (m.vaos || []).map((v, i) => {
+          const a = vaoArea(v), d = vaoDesc(v);
+          return "<div class='vaoitem'>" +
+            "<select data-vt='" + m.id + "' data-i='" + i + "'" + dis + ">" +
+              "<option value='janela'" + (v.tipo === "janela" ? " selected" : "") + ">Janela</option>" +
+              "<option value='porta'" + (v.tipo === "porta" ? " selected" : "") + ">Porta / correr</option>" +
+            "</select>" +
+            "<input value='" + esc(v.l) + "' data-vl='" + m.id + "' data-i='" + i + "' placeholder='larg.'" + dis + ">×" +
+            "<input value='" + esc(v.h) + "' data-vh='" + m.id + "' data-i='" + i + "' placeholder='alt.'" + dis + ">" +
+            "<span class='st'>= " + fmt(a) + " m²</span>" +
+            "<span class='st " + (d > 0 ? "yes" : "no") + "'>" + (d > 0 ? "desconta " + fmt(d) + " m²" : "não desconta (≤ 2 m²)") + "</span>" +
+            (ed ? "<button class='vaobtn' data-vdel='" + m.id + "' data-i='" + i + "'>✕</button>" : "") +
+          "</div>";
+        }).join("") +
+        (ed ? "<div><button class='vaobtn' data-vadd='" + m.id + "'>+ vão</button></div>" : "") +
+        (nv ? "" : "<div class='st'>Nenhum vão neste ambiente.</div>") +
+      "</div></td></tr>";
+    }
+  });
+
+  if (sub) html += linhaSoma("sub", "Subtotal " + esc(nomeFloor(flAtual)), sub);
+  html += linhaSoma("tot", "TOTAL GERAL", tot);
+  html += "</tbody></table>" +
+    '<div class="legenda">' +
+      "<b>Regra dos vãos:</b> porta (e porta de correr) desconta sempre a área inteira; " +
+      "janela só desconta se a área do vão for <b>maior que 2,00 m²</b> — com 2 m² ou menos não desconta nada.<br>" +
+      "Parede bruta = perímetro × PD osso (usa o PD acabado quando o osso está vazio) · " +
+      "Parede acabada = perímetro × PD acabado · Parede líquida = bruta − descontos.<br>" +
+      "<span class='sw'></span> célula preenchida em massa — <b>valor estimado, confira</b>. Editar a célula na mão remove a marca." +
+    "</div>";
+  tv.innerHTML = html;
+  ligarTabela();
+}
+
+function ligarTabela() {
+  const tv = $("#tableview");
+  $$(".chip", tv).forEach(c => c.onclick = () => { state.tabFloor = c.dataset.fl; renderTabela(); });
+  $("#tbEdit").onclick = () => { state.tabEdit = !state.tabEdit; renderTabela(); };
+  $("#tbAdd").onclick = () => {
+    if (!curFloor()) return;
+    novaMedida({ type: "area", name: "NOVO AMBIENTE" });
+    renderLista(); renderTabela();
+  };
+  const massa = (campo, inputId, flag) => {
+    const v = $("#" + inputId).value.trim();
+    if (!num(v)) return;
+    let n = 0;
+    tabRows().forEach(m => {
+      if (m.type === "linear" || m.type === "count") return;
+      if (!String(m[campo] || "").trim()) { m[campo] = v; m[flag] = true; n++; }
+    });
+    renderTabela(); renderLista();
+    setStatus("Preenchidos " + n + " campo(s) com " + esc(v) + " m — marcados em laranja (estimados).", "ok");
+  };
+  $("#mPdGo").onclick = () => massa("pd", "mPd", "pdGuessed");
+  $("#mOssoGo").onclick = () => massa("pdOsso", "mOsso", "pdOssoGuessed");
+
+  $$("tr[data-id] input[data-f]", tv).forEach(inp => {
+    const m = byId(inp.closest("tr").dataset.id);
+    inp.onchange = () => editarCampo(m, inp.dataset.f, inp.value);
+    inp.onkeydown = e => { if (e.key === "Enter") inp.blur(); };
+  });
+  $$("[data-vaos]", tv).forEach(b => b.onclick = () => {
+    const id = b.dataset.vaos;
+    state.vaosAbertos[id] = !state.vaosAbertos[id];
+    renderTabela();
+  });
+  $$("[data-del]", tv).forEach(b => b.onclick = () => {
+    state.measures = state.measures.filter(x => x.id !== b.dataset.del);
+    renderTabela(); renderLista(); redraw();
+  });
+  $$("[data-vadd]", tv).forEach(b => b.onclick = () => {
+    const m = byId(b.dataset.vadd);
+    m.vaos = m.vaos || [];
+    m.vaos.push({ tipo: "janela", l: "", h: "" });
+    renderTabela(); renderLista();
+  });
+  $$("[data-vdel]", tv).forEach(b => b.onclick = () => {
+    const m = byId(b.dataset.vdel);
+    m.vaos.splice(+b.dataset.i, 1);
+    renderTabela(); renderLista();
+  });
+  const vaoEdit = (attr, campo) => $$("[data-" + attr + "]", tv).forEach(el => {
+    el.onchange = () => {
+      const m = byId(el.dataset[attr]);
+      m.vaos[+el.dataset.i][campo] = el.value;
+      renderTabela(); renderLista();
+    };
+  });
+  vaoEdit("vt", "tipo"); vaoEdit("vl", "l"); vaoEdit("vh", "h");
+}
+
+/* ---------- CSV: ; + BOM + decimal com vírgula (Excel BR) ---------- */
+$("#btnCsv").onclick = () => {
+  if (!state.measures.length) { setStatus("Nada para exportar ainda.", "warn"); return; }
+  const cab = ["Pavimento","Pagina","Ambiente","Tipo","Area (m2)","Lado (m)","Perimetro (m)","PD osso (m)",
+               "PD acabado (m)","Parede bruta (m2)","N vaos","Desconto vaos (m2)","Parede acabada (m2)",
+               "Parede liquida (m2)","Qtd"];
+  const linhas = [cab.join(";")];
+  tabRows().forEach(m => {
+    const p = paredes(m);
+    linhas.push([
+      nomeFloor(m.floor), m.page, m.name, m.type,
+      fmt(m.area), m.lado ? fmt(m.lado) : "", m.perimetro, m.pdOsso, m.pd,
+      fmt(p.bruta), (m.vaos || []).length, descVaos(m) ? fmt(descVaos(m)) : "",
+      fmt(p.acab), fmt(p.liq),
+      m.type === "count" ? (m.points ? m.points.length : 0) : (m.qtd || 1)
+    ].map(v => {
+      const s = String(v === null || v === undefined ? "" : v);
+      return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(";"));
+  });
+  const blob = new Blob(["﻿" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "levantamento.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus("CSV exportado (separador ; e vírgula decimal).", "ok");
+};
+
+/* ---------- alternar Planta / Tabela ---------- */
+$$("#viewSeg button").forEach(b => b.onclick = () => {
+  state.view = b.dataset.v;
+  $$("#viewSeg button").forEach(x => x.classList.toggle("on", x === b));
+  $("main").style.display = state.view === "planta" ? "flex" : "none";
+  $("#tableview").classList.toggle("on", state.view === "tabela");
+  if (state.view === "tabela") renderTabela();
+});
+
+/* ---------- início ---------- */
+renderFloors(); renderLista(); renderTotais(); renderTabela(); renderCalibInfo();
+</script>
+</body>
+</html>
