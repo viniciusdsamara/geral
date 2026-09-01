@@ -38,6 +38,10 @@ ruído, sem gamificação** — barrar features que não ajudem a evolução del
   obras arquivadas, sempre **acrescentando, nunca reescrevendo**, insere em
   `retrospectivas` e notifica via PushNotification.
 - Os dois .md são append-only: nunca editar seções existentes.
+- **Toda sessão deste repo abre em modo automático**: `.claude/settings.json`
+  define `permissions.defaultMode: "auto"` e `skipAutoPermissionPrompt: true`.
+  Nunca reverter para modo manual. Routine que dispara em sessão persistente
+  herda o modo dessa sessão — manter a sessão-alvo em automático.
 
 ## Convenções do app
 
